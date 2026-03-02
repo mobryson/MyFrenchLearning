@@ -1,0 +1,1083 @@
+import { useState, useEffect, useRef } from "react";
+
+const GOOGLE_FONT = `@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Sans:wght@300;400;500;600&display=swap');`;
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+
+const FLASHCARD_SETS = {
+  famille: [
+    { fr: "la famille recomposée", en: "blended family / stepfamily" },
+    { fr: "la famille monoparentale", en: "single-parent family" },
+    { fr: "la belle-famille", en: "in-laws / stepfamily" },
+    { fr: "l'aîné(e)", en: "the oldest child" },
+    { fr: "le cadet / la cadette", en: "the youngest child" },
+    { fr: "un orphelin", en: "an orphan" },
+    { fr: "un veuf / une veuve", en: "widower / widow" },
+    { fr: "les petits-enfants", en: "grandchildren" },
+  ],
+  amitie: [
+    { fr: "faire confiance à qqn", en: "to trust someone" },
+    { fr: "se méfier de qqn", en: "to distrust someone" },
+    { fr: "s'entendre bien avec", en: "to get along well with" },
+    { fr: "se réconcilier avec", en: "to make up with" },
+    { fr: "se disputer avec", en: "to argue with" },
+    { fr: "un(e) ami(e) de toujours", en: "a lifelong friend" },
+    { fr: "donner un câlin", en: "to hug" },
+    { fr: "bavarder", en: "to chat" },
+  ],
+  amour: [
+    { fr: "avoir le coup de foudre", en: "to fall head over heels" },
+    { fr: "tomber amoureux(-euse) de", en: "to fall in love with" },
+    { fr: "draguer", en: "to flirt / hit on" },
+    { fr: "plaquer quelqu'un", en: "to dump someone" },
+    { fr: "une amourette", en: "a fling" },
+    { fr: "un chagrin d'amour", en: "heartache" },
+    { fr: "se fiancer", en: "to get engaged" },
+    { fr: "se séparer de", en: "to split up with" },
+  ],
+  mariage: [
+    { fr: "la bague de fiançailles", en: "engagement ring" },
+    { fr: "les alliances", en: "wedding rings" },
+    { fr: "le vin d'honneur", en: "wedding reception" },
+    { fr: "le voyage de noces", en: "honeymoon" },
+    { fr: "se pacser", en: "to enter into a civil union" },
+    { fr: "la laïcité", en: "secularism" },
+    { fr: "le marié / la mariée", en: "groom / bride" },
+    { fr: "le faire-part de mariage", en: "wedding invitation" },
+  ],
+};
+
+const POSS_ADJ_QUESTIONS = [
+  { sentence: "___ famille est grande. (my)", answer: "ma", choices: ["mon", "ma", "mes", "sa"] },
+  { sentence: "___ ami(e) est sympa. (his/her – vowel!)", answer: "son", choices: ["sa", "son", "ses", "leur"] },
+  { sentence: "___ parents ont divorcé. (their)", answer: "leurs", choices: ["leur", "leurs", "ses", "vos"] },
+  { sentence: "___ bague de fiançailles est belle. (your – tu)", answer: "ta", choices: ["ton", "ta", "tes", "votre"] },
+  { sentence: "___ copain est jaloux. (her)", answer: "son", choices: ["sa", "son", "ses", "leur"] },
+  { sentence: "___ mariage est demain. (our)", answer: "notre", choices: ["nos", "notre", "votre", "leur"] },
+  { sentence: "___ amis de toujours sont inséparables. (my)", answer: "mes", choices: ["mon", "ma", "mes", "ses"] },
+  { sentence: "___ alliances sont magnifiques. (their)", answer: "leurs", choices: ["leur", "leurs", "nos", "vos"] },
+];
+
+const SUBJ_QUESTIONS = [
+  {
+    prompt: "Il faut qu'elle ___ confiance à son copain.",
+    verb: "faire",
+    answer: "fasse",
+    choices: ["fait", "fasse", "fera", "faisait"],
+    tip: "NECESSITY triggers subjonctif → irregular: faire → fasse"
+  },
+  {
+    prompt: "Je sais qu'ils ___ souvent.",
+    verb: "se disputer",
+    answer: "se disputent",
+    choices: ["se disputent", "se disputent (subj.)", "se soient disputés", "se disputent (ind.)"],
+    answer: "se disputent",
+    choices: ["se disputerait", "se disputent", "se disputassent", "se disputera"],
+    tip: "CERTAINTY (je sais que) → indicatif, not subjonctif"
+  },
+  {
+    prompt: "Il est important que vous ___ bien avec vos amis.",
+    verb: "s'entendre",
+    answer: "vous entendiez",
+    choices: ["vous entendez", "vous entendiez", "vous entendrez", "vous entendiez (ind.)"],
+    answer: "vous entendiez",
+    choices: ["vous entendez", "vous entendiez", "vous entendrez", "vous êtes entendus"],
+    tip: "NECESSITY triggers subjonctif → regular: ils s'entendent → entend- + iez = entendiez"
+  },
+  {
+    prompt: "Je crois qu'elle ___ jalouse.",
+    verb: "être",
+    answer: "est",
+    choices: ["soit", "est", "serait", "sera"],
+    tip: "BELIEF (je crois que, affirmative) → indicatif"
+  },
+  {
+    prompt: "Il est dommage qu'ils ___ si souvent.",
+    verb: "se séparer",
+    answer: "se séparent",
+    choices: ["se séparent", "se séparaient", "se séparent (subj.)", "se soient séparés"],
+    answer: "se séparent",
+    choices: ["se séparent (ind.)", "se sépareraient", "se séparent", "se soient séparés"],
+    answer: "se séparent",
+    choices: ["se séparaient", "se séparent", "se sépareront", "se soient séparés"],
+    tip: "REGRET/JUDGMENT triggers subjonctif → regular: ils se séparent → sépar- + ent"
+  },
+  {
+    prompt: "Elle veut que son fiancé ___ gentil.",
+    verb: "être",
+    answer: "soit",
+    choices: ["est", "soit", "sera", "serait"],
+    tip: "DESIRE triggers subjonctif → irregular être → soit"
+  },
+  {
+    prompt: "Je ne pense pas qu'il ___ prêt pour le mariage.",
+    verb: "être",
+    answer: "soit",
+    choices: ["est", "soit", "sera", "serait"],
+    tip: "NEGATIVE OPINION triggers subjonctif → irregular être → soit"
+  },
+  {
+    prompt: "Nous savons que vous ___ inséparables.",
+    verb: "être",
+    answer: "êtes",
+    choices: ["soyez", "êtes", "seriez", "ayez été"],
+    tip: "CERTAINTY (nous savons que) → indicatif"
+  },
+];
+
+const POSS_PRON_QUESTIONS = [
+  {
+    prompt: "– C'est ton copain? – Oui, c'est ___.",
+    answer: "le mien",
+    choices: ["la mienne", "le mien", "les miens", "le tien"],
+    hint: "copain = masculine singular, owner = je"
+  },
+  {
+    prompt: "Ma famille est petite, mais ___ est grande.",
+    answer: "la sienne",
+    choices: ["le sien", "la sienne", "les siens", "la leur"],
+    hint: "famille = feminine singular, owner = il/elle"
+  },
+  {
+    prompt: "Nos alliances sont belles, mais ___ sont magnifiques.",
+    answer: "les leurs",
+    choices: ["la leur", "les leurs", "les siennes", "les vôtres"],
+    hint: "alliances = feminine plural, owner = ils/elles"
+  },
+  {
+    prompt: "Votre bague est en or; ___ est en argent.",
+    answer: "la nôtre",
+    choices: ["le nôtre", "la nôtre", "les nôtres", "la vôtre"],
+    hint: "bague = feminine singular, owner = nous"
+  },
+  {
+    prompt: "Mon chagrin d'amour est réel. Et ___?",
+    answer: "le tien",
+    choices: ["la tienne", "le tien", "les tiens", "le vôtre"],
+    hint: "chagrin = masculine singular, owner = tu"
+  },
+  {
+    prompt: "Leurs enfants sont sages; ___ sont turbulents.",
+    answer: "les nôtres",
+    choices: ["la nôtre", "le nôtre", "les nôtres", "les vôtres"],
+    hint: "enfants = masculine plural, owner = nous"
+  },
+];
+
+const MATCH_PAIRS = [
+  { fr: "avoir le coup de foudre", en: "fall head over heels" },
+  { fr: "se réconcilier", en: "make up / reconcile" },
+  { fr: "draguer", en: "to flirt" },
+  { fr: "se fiancer", en: "to get engaged" },
+  { fr: "la laïcité", en: "secularism" },
+  { fr: "un veuf", en: "a widower" },
+  { fr: "bavarder", en: "to chat" },
+  { fr: "plaquer qqn", en: "to dump someone" },
+];
+
+// ── STYLES ────────────────────────────────────────────────────────────────────
+
+const styles = `
+  ${GOOGLE_FONT}
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  
+  :root {
+    --cream: #FDF6EC;
+    --ink: #1C1008;
+    --rouge: #B8312F;
+    --rouge-light: #E8534F;
+    --gold: #C9933A;
+    --gold-light: #F0C060;
+    --sage: #4A7C59;
+    --mist: #E8E0D4;
+    --card-bg: #FFFAF3;
+    --shadow: 0 4px 24px rgba(28,16,8,0.10);
+    --shadow-hover: 0 8px 32px rgba(28,16,8,0.16);
+  }
+
+  body { background: var(--cream); font-family: 'DM Sans', sans-serif; color: var(--ink); }
+
+  .app {
+    min-height: 100vh;
+    background: var(--cream);
+    background-image: 
+      radial-gradient(ellipse at 10% 20%, rgba(184,49,47,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 90% 80%, rgba(201,147,58,0.08) 0%, transparent 50%);
+    padding: 0 0 60px;
+  }
+
+  /* Header */
+  .header {
+    background: var(--ink);
+    color: var(--cream);
+    padding: 28px 32px 22px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      transparent, transparent 8px,
+      rgba(255,255,255,0.02) 8px, rgba(255,255,255,0.02) 9px
+    );
+  }
+  .header-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.1rem;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    position: relative;
+  }
+  .header-title span { color: var(--gold-light); }
+  .header-sub {
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(253,246,236,0.55);
+    margin-top: 4px;
+    position: relative;
+  }
+
+  /* Tab nav */
+  .tab-nav {
+    display: flex;
+    gap: 0;
+    background: var(--ink);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    overflow-x: auto;
+  }
+  .tab-btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 13px 10px;
+    background: transparent;
+    border: none;
+    color: rgba(253,246,236,0.5);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-bottom: 2px solid transparent;
+    position: relative;
+  }
+  .tab-btn.active {
+    color: var(--gold-light);
+    border-bottom-color: var(--gold-light);
+  }
+  .tab-btn:hover:not(.active) { color: var(--cream); }
+
+  /* Content area */
+  .content { padding: 32px 24px; max-width: 780px; margin: 0 auto; }
+
+  /* Section header */
+  .section-head {
+    margin-bottom: 28px;
+  }
+  .section-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--rouge);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .section-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+  .section-desc {
+    margin-top: 8px;
+    font-size: 0.88rem;
+    color: rgba(28,16,8,0.55);
+    line-height: 1.5;
+  }
+
+  /* ── FLASHCARDS ── */
+  .fc-set-picker {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px;
+  }
+  .fc-set-btn {
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1.5px solid var(--mist);
+    background: var(--card-bg);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s;
+    color: var(--ink);
+  }
+  .fc-set-btn.active {
+    background: var(--rouge);
+    border-color: var(--rouge);
+    color: white;
+  }
+
+  .fc-progress {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+  }
+  .fc-dots { display: flex; gap: 5px; }
+  .fc-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--mist);
+    transition: background 0.2s;
+  }
+  .fc-dot.seen { background: var(--gold); }
+  .fc-dot.current { background: var(--rouge); transform: scale(1.3); }
+  .fc-count { font-size: 0.8rem; color: rgba(28,16,8,0.4); margin-left: auto; }
+
+  .flashcard-wrap {
+    perspective: 1200px;
+    height: 240px;
+    cursor: pointer;
+    margin-bottom: 20px;
+  }
+  .flashcard-inner {
+    width: 100%; height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.55s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .flashcard-inner.flipped { transform: rotateY(180deg); }
+
+  .flashcard-face {
+    position: absolute; inset: 0;
+    backface-visibility: hidden;
+    border-radius: 18px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 28px;
+    box-shadow: var(--shadow);
+  }
+  .flashcard-front {
+    background: var(--card-bg);
+    border: 1.5px solid var(--mist);
+  }
+  .flashcard-back {
+    background: var(--ink);
+    color: var(--cream);
+    transform: rotateY(180deg);
+  }
+  .fc-lang {
+    font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+    margin-bottom: 12px; opacity: 0.4;
+  }
+  .fc-word {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.3;
+  }
+  .fc-back .fc-word { color: var(--gold-light); }
+  .fc-tap-hint {
+    margin-top: 14px;
+    font-size: 0.74rem;
+    opacity: 0.35;
+    letter-spacing: 0.06em;
+  }
+
+  .fc-actions {
+    display: flex; gap: 10px;
+  }
+  .fc-btn {
+    flex: 1; padding: 12px;
+    border-radius: 12px; border: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.88rem; font-weight: 600;
+    cursor: pointer; transition: all 0.18s;
+  }
+  .fc-btn-wrong { background: #FCE8E8; color: var(--rouge); }
+  .fc-btn-right { background: #E6F4EC; color: var(--sage); }
+  .fc-btn-wrong:hover { background: var(--rouge); color: white; }
+  .fc-btn-right:hover { background: var(--sage); color: white; }
+  .fc-btn:disabled { opacity: 0.4; cursor: default; }
+
+  .fc-score-bar {
+    display: flex; gap: 6px; align-items: center;
+    margin-top: 16px; font-size: 0.82rem;
+  }
+  .fc-score-item { display: flex; align-items: center; gap: 4px; }
+  .fc-score-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ── MCQ ── */
+  .quiz-card {
+    background: var(--card-bg);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: var(--shadow);
+    border: 1.5px solid var(--mist);
+    margin-bottom: 16px;
+  }
+  .quiz-q-num {
+    font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--rouge); font-weight: 600; margin-bottom: 8px;
+  }
+  .quiz-sentence {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.22rem;
+    line-height: 1.5;
+    margin-bottom: 8px;
+    color: var(--ink);
+  }
+  .quiz-verb-hint {
+    font-size: 0.8rem; color: rgba(28,16,8,0.45); font-style: italic; margin-bottom: 20px;
+  }
+  .quiz-choices {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .quiz-choice {
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1.5px solid var(--mist);
+    background: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem; font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s;
+    text-align: left;
+    color: var(--ink);
+  }
+  .quiz-choice:hover:not(:disabled) { border-color: var(--gold); background: #FDF3E3; }
+  .quiz-choice.correct { background: #E6F4EC; border-color: var(--sage); color: var(--sage); }
+  .quiz-choice.wrong { background: #FCE8E8; border-color: var(--rouge); color: var(--rouge); }
+  .quiz-choice:disabled { cursor: default; }
+
+  .quiz-feedback {
+    margin-top: 14px; padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 0.84rem; line-height: 1.5;
+    animation: fadeIn 0.25s ease;
+  }
+  .quiz-feedback.correct { background: #E6F4EC; color: #2D6A41; }
+  .quiz-feedback.wrong { background: #FCE8E8; color: #8B2020; }
+  .quiz-feedback-icon { font-weight: 700; margin-right: 4px; }
+
+  .quiz-nav {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 20px;
+  }
+  .quiz-nav-btn {
+    padding: 10px 22px;
+    border-radius: 10px; border: none;
+    background: var(--ink); color: var(--cream);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.85rem; font-weight: 600;
+    cursor: pointer; transition: all 0.18s;
+  }
+  .quiz-nav-btn:hover { background: var(--rouge); }
+  .quiz-nav-btn:disabled { opacity: 0.3; cursor: default; }
+
+  .score-display {
+    font-size: 0.82rem; color: rgba(28,16,8,0.5);
+  }
+  .score-display b { color: var(--ink); }
+
+  .results-card {
+    background: var(--ink);
+    color: var(--cream);
+    border-radius: 18px; padding: 36px 28px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .results-big {
+    font-family: 'Playfair Display', serif;
+    font-size: 3.5rem; font-weight: 900;
+    color: var(--gold-light);
+    line-height: 1;
+  }
+  .results-label {
+    font-size: 0.8rem; letter-spacing: 0.12em;
+    text-transform: uppercase; opacity: 0.5;
+    margin-bottom: 16px;
+  }
+  .results-msg {
+    font-size: 1rem; opacity: 0.75; margin: 14px 0 24px;
+  }
+  .restart-btn {
+    padding: 12px 28px;
+    border-radius: 10px; border: none;
+    background: var(--rouge); color: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; transition: all 0.18s;
+  }
+  .restart-btn:hover { background: var(--rouge-light); }
+
+  /* ── MATCHING ── */
+  .match-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .match-col-label {
+    font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(28,16,8,0.4); font-weight: 600;
+    margin-bottom: 8px; text-align: center;
+  }
+  .match-col { display: flex; flex-direction: column; gap: 8px; }
+  .match-item {
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1.5px solid var(--mist);
+    background: var(--card-bg);
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.18s;
+    text-align: center;
+    user-select: none;
+    min-height: 52px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink);
+    position: relative;
+  }
+  .match-item:hover:not(.matched):not(.selected) { border-color: var(--gold); background: #FDF3E3; }
+  .match-item.selected { border-color: var(--rouge); background: #FEF0F0; color: var(--rouge); font-weight: 600; }
+  .match-item.matched { background: #E6F4EC; border-color: var(--sage); color: var(--sage); cursor: default; }
+  .match-item.wrong-flash { background: #FCE8E8; border-color: var(--rouge); animation: shake 0.35s ease; }
+  .match-item.disabled { opacity: 0.4; cursor: default; }
+
+  .match-status {
+    text-align: center; margin: 18px 0;
+    font-size: 0.88rem; color: rgba(28,16,8,0.5);
+  }
+  .match-status b { color: var(--sage); }
+
+  /* ── FILL IN ── */
+  .fill-card {
+    background: var(--card-bg);
+    border: 1.5px solid var(--mist);
+    border-radius: 18px; padding: 28px;
+    box-shadow: var(--shadow);
+    margin-bottom: 14px;
+  }
+  .fill-prompt {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.15rem; line-height: 1.7;
+    margin-bottom: 6px;
+  }
+  .fill-hint { font-size: 0.78rem; color: rgba(28,16,8,0.4); font-style: italic; margin-bottom: 16px; }
+  .fill-input-row { display: flex; gap: 10px; align-items: center; }
+  .fill-input {
+    flex: 1; padding: 10px 16px;
+    border-radius: 10px;
+    border: 1.5px solid var(--mist);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.95rem;
+    background: white;
+    transition: border-color 0.18s;
+    outline: none;
+    color: var(--ink);
+  }
+  .fill-input:focus { border-color: var(--gold); }
+  .fill-input.correct { border-color: var(--sage); background: #E6F4EC; color: var(--sage); }
+  .fill-input.wrong { border-color: var(--rouge); background: #FCE8E8; color: var(--rouge); }
+  .fill-check-btn {
+    padding: 10px 20px;
+    border-radius: 10px; border: none;
+    background: var(--ink); color: var(--cream);
+    font-family: 'DM Sans', sans-serif; font-size: 0.85rem; font-weight: 600;
+    cursor: pointer; transition: all 0.18s;
+    white-space: nowrap;
+  }
+  .fill-check-btn:hover { background: var(--rouge); }
+  .fill-result {
+    margin-top: 10px; font-size: 0.83rem;
+    padding: 8px 12px; border-radius: 8px;
+    animation: fadeIn 0.2s ease;
+  }
+  .fill-result.correct { background: #E6F4EC; color: #2D6A41; }
+  .fill-result.wrong { background: #FCE8E8; color: #8B2020; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    60% { transform: translateX(6px); }
+    80% { transform: translateX(-3px); }
+  }
+
+  /* Progress strip */
+  .progress-strip {
+    height: 3px;
+    background: var(--mist);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 28px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--rouge), var(--gold));
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+`;
+
+// ── COMPONENTS ────────────────────────────────────────────────────────────────
+
+function Flashcards() {
+  const [setKey, setSetKey] = useState("famille");
+  const [idx, setIdx] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [seen, setSeen] = useState([]);
+  const [scores, setScores] = useState({ right: 0, wrong: 0 });
+  const [answered, setAnswered] = useState(false);
+
+  const cards = FLASHCARD_SETS[setKey];
+  const card = cards[idx];
+  const setLabels = { famille: "La Famille", amitie: "L'Amitié", amour: "L'Amour", mariage: "Le Mariage" };
+
+  const handleSetChange = (k) => {
+    setSetKey(k); setIdx(0); setFlipped(false);
+    setSeen([]); setScores({ right: 0, wrong: 0 }); setAnswered(false);
+  };
+
+  const handleFlip = () => { if (!flipped) setFlipped(true); };
+
+  const handleScore = (correct) => {
+    setScores(s => ({ ...s, [correct ? "right" : "wrong"]: s[correct ? "right" : "wrong"] + 1 }));
+    setSeen(s => [...new Set([...s, idx])]);
+    setAnswered(true);
+    setTimeout(() => {
+      if (idx < cards.length - 1) { setIdx(i => i + 1); setFlipped(false); setAnswered(false); }
+    }, 500);
+  };
+
+  const restart = () => { setIdx(0); setFlipped(false); setSeen([]); setScores({ right: 0, wrong: 0 }); setAnswered(false); };
+  const done = idx >= cards.length - 1 && answered;
+
+  return (
+    <div>
+      <div className="section-head">
+        <div className="section-label">Activity 1</div>
+        <div className="section-title">Vocabulary Flashcards</div>
+        <div className="section-desc">Tap the card to reveal the translation. Mark yourself honestly!</div>
+      </div>
+
+      <div className="fc-set-picker">
+        {Object.entries(setLabels).map(([k, v]) => (
+          <button key={k} className={`fc-set-btn${setKey === k ? " active" : ""}`} onClick={() => handleSetChange(k)}>{v}</button>
+        ))}
+      </div>
+
+      <div className="fc-progress">
+        <div className="fc-dots">
+          {cards.map((_, i) => (
+            <div key={i} className={`fc-dot${i === idx ? " current" : seen.includes(i) ? " seen" : ""}`} />
+          ))}
+        </div>
+        <div className="fc-count">{Math.min(idx + 1, cards.length)} / {cards.length}</div>
+      </div>
+
+      {done ? (
+        <div className="results-card">
+          <div className="results-label">Set Complete!</div>
+          <div className="results-big">{scores.right}/{cards.length}</div>
+          <div className="results-msg">
+            {scores.right === cards.length ? "Parfait! You know all of them! 🎉" :
+             scores.right >= cards.length * 0.7 ? "Très bien! Keep reviewing the tricky ones." :
+             "Keep practicing – you'll get there! 💪"}
+          </div>
+          <button className="restart-btn" onClick={restart}>Recommencer →</button>
+        </div>
+      ) : (
+        <>
+          <div className="flashcard-wrap" onClick={handleFlip}>
+            <div className={`flashcard-inner${flipped ? " flipped" : ""}`}>
+              <div className="flashcard-face flashcard-front">
+                <div className="fc-lang">Français</div>
+                <div className="fc-word">{card.fr}</div>
+                {!flipped && <div className="fc-tap-hint">tap to flip</div>}
+              </div>
+              <div className="flashcard-face flashcard-back">
+                <div className="fc-lang" style={{ color: "rgba(253,246,236,0.4)" }}>English</div>
+                <div className="fc-word" style={{ color: "var(--gold-light)" }}>{card.en}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="fc-actions">
+            <button className="fc-btn fc-btn-wrong" disabled={!flipped || answered} onClick={() => handleScore(false)}>
+              ✗ &nbsp; Still learning
+            </button>
+            <button className="fc-btn fc-btn-right" disabled={!flipped || answered} onClick={() => handleScore(true)}>
+              ✓ &nbsp; Got it!
+            </button>
+          </div>
+
+          <div className="fc-score-bar">
+            <div className="fc-score-item">
+              <div className="fc-score-dot" style={{ background: "var(--sage)" }} />
+              <span style={{ fontSize: "0.8rem", color: "rgba(28,16,8,0.5)" }}>Got it: {scores.right}</span>
+            </div>
+            <div className="fc-score-item" style={{ marginLeft: 12 }}>
+              <div className="fc-score-dot" style={{ background: "var(--rouge)" }} />
+              <span style={{ fontSize: "0.8rem", color: "rgba(28,16,8,0.5)" }}>Still learning: {scores.wrong}</span>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MCQ({ questions, title, label, verbHint }) {
+  const [idx, setIdx] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [score, setScore] = useState(0);
+  const [done, setDone] = useState(false);
+
+  const q = questions[idx];
+  const answered = selected !== null;
+
+  const handleSelect = (choice) => {
+    if (answered) return;
+    setSelected(choice);
+    if (choice === q.answer) setScore(s => s + 1);
+  };
+
+  const handleNext = () => {
+    if (idx < questions.length - 1) { setIdx(i => i + 1); setSelected(null); }
+    else setDone(true);
+  };
+
+  const restart = () => { setIdx(0); setSelected(null); setScore(0); setDone(false); };
+  const pct = Math.round((idx / questions.length) * 100);
+
+  if (done) {
+    const pctScore = Math.round((score / questions.length) * 100);
+    return (
+      <div>
+        <div className="section-head">
+          <div className="section-label">{label}</div>
+          <div className="section-title">{title}</div>
+        </div>
+        <div className="results-card">
+          <div className="results-label">Quiz Complete!</div>
+          <div className="results-big">{score}/{questions.length}</div>
+          <div className="results-msg">
+            {pctScore === 100 ? "Excellent! Perfect score! 🏆" :
+             pctScore >= 75 ? "Très bien! Just a few to review." :
+             pctScore >= 50 ? "Pas mal! Review the ones you missed." :
+             "Keep studying! Use the flashcards to help. 📚"}
+          </div>
+          <button className="restart-btn" onClick={restart}>Recommencer →</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="section-head">
+        <div className="section-label">{label}</div>
+        <div className="section-title">{title}</div>
+        <div className="section-desc">Choose the correct answer for each sentence.</div>
+      </div>
+
+      <div className="progress-strip"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
+
+      <div className="quiz-card">
+        <div className="quiz-q-num">Question {idx + 1} of {questions.length}</div>
+        <div className="quiz-sentence">{q.prompt || q.sentence}</div>
+        {(q.verb || q.hint) && <div className="quiz-verb-hint">{q.verb ? `Verb: ${q.verb}` : q.hint}</div>}
+
+        <div className="quiz-choices">
+          {q.choices.map((c, i) => {
+            let cls = "quiz-choice";
+            if (answered) {
+              if (c === q.answer) cls += " correct";
+              else if (c === selected) cls += " wrong";
+            }
+            return (
+              <button key={i} className={cls} disabled={answered} onClick={() => handleSelect(c)}>{c}</button>
+            );
+          })}
+        </div>
+
+        {answered && (
+          <div className={`quiz-feedback ${selected === q.answer ? "correct" : "wrong"}`}>
+            <span className="quiz-feedback-icon">{selected === q.answer ? "✓" : "✗"}</span>
+            {selected === q.answer
+              ? `Correct! ${q.tip || ""}`
+              : `The answer is "${q.answer}". ${q.tip || ""}`
+            }
+          </div>
+        )}
+      </div>
+
+      <div className="quiz-nav">
+        <div className="score-display">Score: <b>{score}</b> / {idx + (answered ? 1 : 0)}</div>
+        <button className="quiz-nav-btn" disabled={!answered} onClick={handleNext}>
+          {idx < questions.length - 1 ? "Next →" : "See Results →"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Matching() {
+  const [shuffledEn] = useState(() => [...MATCH_PAIRS].sort(() => Math.random() - 0.5).map(p => p.en));
+  const [selectedFr, setSelectedFr] = useState(null);
+  const [selectedEn, setSelectedEn] = useState(null);
+  const [matched, setMatched] = useState([]);
+  const [wrongFr, setWrongFr] = useState(null);
+  const [wrongEn, setWrongEn] = useState(null);
+  const [attempts, setAttempts] = useState(0);
+
+  const handleFr = (fr) => {
+    if (matched.find(m => m.fr === fr)) return;
+    setSelectedFr(fr);
+  };
+
+  const handleEn = (en) => {
+    if (matched.find(m => m.en === en)) return;
+    setSelectedEn(en);
+  };
+
+  useEffect(() => {
+    if (selectedFr && selectedEn) {
+      setAttempts(a => a + 1);
+      const pair = MATCH_PAIRS.find(p => p.fr === selectedFr && p.en === selectedEn);
+      if (pair) {
+        setMatched(m => [...m, pair]);
+        setSelectedFr(null); setSelectedEn(null);
+      } else {
+        setWrongFr(selectedFr); setWrongEn(selectedEn);
+        setTimeout(() => {
+          setSelectedFr(null); setSelectedEn(null);
+          setWrongFr(null); setWrongEn(null);
+        }, 600);
+      }
+    }
+  }, [selectedFr, selectedEn]);
+
+  const done = matched.length === MATCH_PAIRS.length;
+  const [reset, setReset] = useState(0);
+
+  const restart = () => {
+    setSelectedFr(null); setSelectedEn(null);
+    setMatched([]); setWrongFr(null); setWrongEn(null); setAttempts(0);
+    setReset(r => r + 1);
+  };
+
+  return (
+    <div>
+      <div className="section-head">
+        <div className="section-label">Activity 3</div>
+        <div className="section-title">Matching</div>
+        <div className="section-desc">Select one French term and one English definition to make a pair.</div>
+      </div>
+
+      {done ? (
+        <div className="results-card">
+          <div className="results-label">All Matched!</div>
+          <div className="results-big">{MATCH_PAIRS.length}/{MATCH_PAIRS.length}</div>
+          <div className="results-msg">Completed in {attempts} attempts. {attempts <= MATCH_PAIRS.length ? "Outstanding!" : attempts <= MATCH_PAIRS.length * 1.5 ? "Well done!" : "Good effort!"}</div>
+          <button className="restart-btn" onClick={restart}>Play Again →</button>
+        </div>
+      ) : (
+        <>
+          <div className="match-status">
+            Matched: <b>{matched.length}</b> / {MATCH_PAIRS.length} &nbsp;·&nbsp; Attempts: {attempts}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <div>
+              <div className="match-col-label">🇫🇷 Français</div>
+              <div className="match-col">
+                {MATCH_PAIRS.map(p => {
+                  const isMatched = matched.find(m => m.fr === p.fr);
+                  const isSel = selectedFr === p.fr;
+                  const isWrong = wrongFr === p.fr;
+                  return (
+                    <div key={p.fr}
+                      className={`match-item${isMatched ? " matched" : isSel ? " selected" : isWrong ? " wrong-flash" : ""}`}
+                      onClick={() => !isMatched && handleFr(p.fr)}>
+                      {p.fr}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <div className="match-col-label">🇬🇧 English</div>
+              <div className="match-col">
+                {shuffledEn.map(en => {
+                  const isMatched = matched.find(m => m.en === en);
+                  const isSel = selectedEn === en;
+                  const isWrong = wrongEn === en;
+                  return (
+                    <div key={en}
+                      className={`match-item${isMatched ? " matched" : isSel ? " selected" : isWrong ? " wrong-flash" : ""}`}
+                      onClick={() => !isMatched && handleEn(en)}>
+                      {en}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const FILL_QUESTIONS = [
+  { prompt: "___ ami est toujours là pour moi. (my – ami starts with vowel)", answer: "mon", hint: "Possessive adj before masculine noun starting with vowel" },
+  { prompt: "Je veux qu'il ___ (être) honnête avec moi.", answer: "soit", hint: "Desire → subjonctif | être → soit" },
+  { prompt: "C'est ta bague ou ___? (hers – bague = f.)", answer: "la sienne", hint: "Possessive pronoun: feminine singular, owner = elle" },
+  { prompt: "Il faut que vous vous ___ (réconcilier) avec eux.", answer: "réconciliiez", hint: "Necessity → subjonctif | ils se réconcilient → réconcili- + iez" },
+  { prompt: "___ enfants sont adorables. (their)", answer: "leurs", hint: "Possessive adj: plural noun, owner = ils/elles" },
+  { prompt: "Elle est contente qu'il ___ (venir) au mariage.", answer: "vienne", hint: "Emotion → subjonctif | venir is irregular: vienne" },
+  { prompt: "Nos alliances sont simples, mais ___ sont magnifiques. (theirs – f. pl.)", answer: "les leurs", hint: "Possessive pronoun: feminine plural, owner = ils/elles" },
+  { prompt: "Il est dommage qu'elle ___ (partir) si tôt.", answer: "parte", hint: "Regret → subjonctif | ils partent → part- + e" },
+];
+
+function normalize(str) {
+  return str.trim().toLowerCase()
+    .replace(/[àâä]/g, "a").replace(/[éèêë]/g, "e").replace(/[îï]/g, "i")
+    .replace(/[ôö]/g, "o").replace(/[ùûü]/g, "u").replace(/ç/g, "c")
+    .replace(/\s+/g, " ");
+}
+
+function FillIn() {
+  const [answers, setAnswers] = useState(Array(FILL_QUESTIONS.length).fill(""));
+  const [checked, setChecked] = useState(Array(FILL_QUESTIONS.length).fill(false));
+  const [results, setResults] = useState(Array(FILL_QUESTIONS.length).fill(null));
+
+  const handleCheck = (i) => {
+    const correct = normalize(answers[i]) === normalize(FILL_QUESTIONS[i].answer);
+    const newChecked = [...checked]; newChecked[i] = true; setChecked(newChecked);
+    const newResults = [...results]; newResults[i] = correct; setResults(newResults);
+  };
+
+  const handleChange = (i, val) => {
+    if (checked[i]) return;
+    const a = [...answers]; a[i] = val; setAnswers(a);
+  };
+
+  const score = results.filter(r => r === true).length;
+  const allDone = checked.every(Boolean);
+
+  const restart = () => {
+    setAnswers(Array(FILL_QUESTIONS.length).fill(""));
+    setChecked(Array(FILL_QUESTIONS.length).fill(false));
+    setResults(Array(FILL_QUESTIONS.length).fill(null));
+  };
+
+  return (
+    <div>
+      <div className="section-head">
+        <div className="section-label">Activity 4</div>
+        <div className="section-title">Fill in the Blank</div>
+        <div className="section-desc">Type the correct word. Accents are not required but try your best!</div>
+      </div>
+
+      {FILL_QUESTIONS.map((q, i) => (
+        <div key={i} className="fill-card">
+          <div className="fill-prompt">
+            <span style={{ color: "var(--rouge)", fontWeight: 700, marginRight: 6 }}>{i + 1}.</span>
+            {q.prompt}
+          </div>
+          <div className="fill-hint">💡 {q.hint}</div>
+          <div className="fill-input-row">
+            <input
+              className={`fill-input${checked[i] ? (results[i] ? " correct" : " wrong") : ""}`}
+              value={answers[i]}
+              onChange={e => handleChange(i, e.target.value)}
+              onKeyDown={e => e.key === "Enter" && !checked[i] && answers[i] && handleCheck(i)}
+              placeholder="Your answer…"
+              disabled={checked[i]}
+            />
+            <button className="fill-check-btn" onClick={() => handleCheck(i)} disabled={checked[i] || !answers[i]}>
+              Check
+            </button>
+          </div>
+          {checked[i] && (
+            <div className={`fill-result ${results[i] ? "correct" : "wrong"}`}>
+              {results[i]
+                ? `✓ Correct!`
+                : `✗ The answer is: ${q.answer}`}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {allDone && (
+        <div className="results-card" style={{ marginTop: 20 }}>
+          <div className="results-label">All Done!</div>
+          <div className="results-big">{score}/{FILL_QUESTIONS.length}</div>
+          <div className="results-msg">
+            {score === FILL_QUESTIONS.length ? "Parfait! 🎉" : score >= 6 ? "Très bien!" : score >= 4 ? "Pas mal! Keep reviewing." : "Review the grammar notes and try again!"}
+          </div>
+          <button className="restart-btn" onClick={restart}>Try Again →</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── APP ───────────────────────────────────────────────────────────────────────
+
+const TABS = [
+  { id: "flash", label: "Flashcards" },
+  { id: "poss_adj", label: "Poss. Adjectives" },
+  { id: "subj", label: "Le Subjonctif" },
+  { id: "poss_pron", label: "Poss. Pronouns" },
+  { id: "match", label: "Matching" },
+  { id: "fill", label: "Fill in the Blank" },
+];
+
+export default function App() {
+  const [tab, setTab] = useState("flash");
+
+  return (
+    <>
+      <style>{styles}</style>
+      <div className="app">
+        <div className="header">
+          <div className="header-title">🖤 French III <span>Practice</span></div>
+          <div className="header-sub">Unité 2 · L'amour et l'amitié</div>
+        </div>
+        <div className="tab-nav">
+          {TABS.map(t => (
+            <button key={t.id} className={`tab-btn${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="content">
+          {tab === "flash" && <Flashcards />}
+          {tab === "poss_adj" && <MCQ
+            questions={POSS_ADJ_QUESTIONS}
+            title="Possessive Adjectives Quiz"
+            label="Activity 2A"
+          />}
+          {tab === "subj" && <MCQ
+            questions={SUBJ_QUESTIONS}
+            title="Le Subjonctif Quiz"
+            label="Activity 2B"
+            verbHint
+          />}
+          {tab === "poss_pron" && <MCQ
+            questions={POSS_PRON_QUESTIONS}
+            title="Possessive Pronouns Quiz"
+            label="Activity 2C"
+          />}
+          {tab === "match" && <Matching />}
+          {tab === "fill" && <FillIn />}
+        </div>
+      </div>
+    </>
+  );
+}
